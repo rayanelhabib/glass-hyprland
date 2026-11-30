@@ -51,7 +51,7 @@ hl.config({
     },
 
     misc = {
-        font_family = "Inter",
+        font_family = "Google Sans Flex",
         disable_hyprland_logo = true,
         disable_splash_rendering = true,
         force_default_wallpaper = 0,

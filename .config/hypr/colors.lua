@@ -1,4 +1,4 @@
 return {
-    active_border   = "rgba(7ca6ffaa)",
-    inactive_border = "rgba(282f4088)",
+    active_border   = "rgba(e4e7ef44)",
+    inactive_border = "rgba(25283088)",
 }
