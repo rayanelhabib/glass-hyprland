@@ -40,7 +40,7 @@ fi
 [ -f "$PLUGIN" ] || { log "plugin missing: $PLUGIN"; exit 0; }
 
 # Already loaded (e.g. re-run after a reload)? Then just (re)apply the config.
-if ! hyprctl plugin list 2>/dev/null | grep -q "hyprglass.so"; then
+if ! hyprctl plugin list 2>/dev/null | grep -qi "hyprglass"; then
     log "loading plugin"
     hyprctl plugin load "$PLUGIN" >/dev/null 2>&1
 fi
@@ -51,51 +51,39 @@ for _ in $(seq 1 50); do
     sleep 0.2
 done
 
-set_kv() { hyprctl setconfig "$1" "$2" >/dev/null 2>&1; }
-
+# This Hyprland build parses its config with the Lua engine, so runtime values
+# cannot be set with `hyprctl setconfig`/`hyprctl keyword` (both answer
+# "keyword can't work with non-legacy parsers. Use eval."). They must be applied
+# through the Lua evaluator, which takes a nested table.
 # Global: windows keep their normal look, glass is for the quickshell layers.
-# default_preset is deliberately NOT set. Its built-in default is "default",
-# which is not a real preset name, so preset resolution falls through to the
-# dark:/light: overrides and then the global keys below — i.e. these values are
-# what actually renders. Setting a real preset name here would shadow them all.
-set_kv plugin:hyprglass:enabled 0
-set_kv plugin:hyprglass:manage_window_blur 1
-set_kv plugin:hyprglass:default_theme dark
+# default_preset is deliberately NOT set (preset resolution must fall through to
+# the dark:/light: overrides and then the global keys below).
+PRESET_VALUE=""
+[ -n "$TOPBAR_PRESET" ] && PRESET_VALUE="qs-topbar:$TOPBAR_PRESET"
 
-# Base recipe (was the custom "qsglass" preset): backdrop passes through
-# untouched, the liquid look comes entirely from the edge effects.
-set_kv plugin:hyprglass:blur_strength 0.45
-set_kv plugin:hyprglass:blur_iterations 2
-set_kv plugin:hyprglass:lens_distortion 0.05
-set_kv plugin:hyprglass:refraction_strength 1.2
-set_kv plugin:hyprglass:chromatic_aberration 0.0
-set_kv plugin:hyprglass:fresnel_strength 0.15
-set_kv plugin:hyprglass:specular_strength 0.5
-set_kv plugin:hyprglass:glass_opacity 0.92
-set_kv plugin:hyprglass:edge_thickness 0.01
-set_kv plugin:hyprglass:tint_color 0
-
-# Neutralise the dimming/desaturation defaults that caused a grey cast.
-for scope in dark light; do
-    set_kv "plugin:hyprglass:$scope:brightness" 1.0
-    set_kv "plugin:hyprglass:$scope:contrast" 1.0
-    set_kv "plugin:hyprglass:$scope:saturation" 1.0
-    set_kv "plugin:hyprglass:$scope:adaptive_dim" 0.0
-    set_kv "plugin:hyprglass:$scope:adaptive_boost" 0.0
-done
-
-# Layer surfaces: only the quickshell chrome gets the glass treatment.
-set_kv plugin:hyprglass:layers:enabled 1
-set_kv plugin:hyprglass:layers:namespaces "qs-master, qs-topbar, qs-floating-overlay, qs-popups"
-set_kv plugin:hyprglass:layers:namespace_mask_thresholds "qs-master=0.01"
-set_kv plugin:hyprglass:layers:live_refresh 1
-
-# Topbar keeps a frostier variant so text stays readable over busy wallpaper.
-# Uses a built-in preset name since custom presets are no longer defined.
-if [ -n "$TOPBAR_PRESET" ]; then
-    set_kv plugin:hyprglass:layers:namespace_presets "qs-topbar:$TOPBAR_PRESET"
-else
-    set_kv plugin:hyprglass:layers:namespace_presets ""
-fi
+hyprctl eval "hl.config({ plugin = { hyprglass = {
+    enabled = 0,
+    manage_window_blur = 1,
+    default_theme = \"dark\",
+    blur_strength = 0.45,
+    blur_iterations = 2,
+    lens_distortion = 0.05,
+    refraction_strength = 1.2,
+    chromatic_aberration = 0.0,
+    fresnel_strength = 0.15,
+    specular_strength = 0.5,
+    glass_opacity = 0.92,
+    edge_thickness = 0.01,
+    tint_color = 0,
+    dark = { brightness = 1.0, contrast = 1.0, saturation = 1.0, adaptive_dim = 0.0, adaptive_boost = 0.0 },
+    light = { brightness = 1.0, contrast = 1.0, saturation = 1.0, adaptive_dim = 0.0, adaptive_boost = 0.0 },
+    layers = {
+        enabled = 1,
+        namespaces = \"qs-master, qs-topbar, qs-floating-overlay, qs-popups\",
+        namespace_mask_thresholds = \"qs-master=0.01\",
+        live_refresh = 1,
+        namespace_presets = \"$PRESET_VALUE\",
+    },
+} } })" >/dev/null 2>&1
 
 log "configured (topbar preset=${TOPBAR_PRESET:-none}, base=explicit global keys)"
