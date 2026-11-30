@@ -6,10 +6,10 @@ local colors = require "colors"
 
 hl.config({
     general = {
-        border_size = 2,
-        gaps_in = 4,
-        gaps_out = 4,
-        float_gaps = 6,
+        border_size = 1,
+        gaps_in = 5,
+        gaps_out = 8,
+        float_gaps = 8,
         resize_on_border = true,
         extend_border_grab_area = 30,
         col = {
@@ -19,9 +19,9 @@ hl.config({
     },
 
     decoration = {
-        rounding = 10,
+        rounding = 12,
         active_opacity = 1.0,
-        inactive_opacity = 0.97,
+        inactive_opacity = 0.98,
         blur = {
             enabled = true,
             size = 8,
@@ -30,10 +30,10 @@ hl.config({
         },
         shadow = {
             enabled = true,
-            range = 14,
+            range = 18,
             render_power = 3,
-            color = "0x00000073",
-            color_inactive = "0x0000004d"
+            color = "0x00000055",
+            color_inactive = "0x00000033"
         }
     },
 
@@ -51,7 +51,7 @@ hl.config({
     },
 
     misc = {
-        font_family = "JetBrains Mono",
+        font_family = "Inter",
         disable_hyprland_logo = true,
         disable_splash_rendering = true,
         force_default_wallpaper = 0,
