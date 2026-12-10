@@ -210,7 +210,24 @@ Item {
 
     property string pendingWifiSsid: ""
     property string pendingWifiId: ""
+    property string pendingWifiSecurity: ""
+    property int pendingEapIndex: 0
     property var savedWifiNetworks: []
+
+    readonly property var eapMethods: [
+        { key: "peap-mschapv2",      label: "PEAP \u00b7 MSCHAPv2",   eap: "peap", phase2: "mschapv2", extra: "802-1x.phase1-peapver 0" },
+        { key: "ttls-pap",           label: "TTLS \u00b7 PAP",        eap: "ttls", phase2: "pap",      extra: "802-1x.phase1-peapver 1" },
+        { key: "ttls-mschapv2",      label: "TTLS \u00b7 MSCHAPv2",   eap: "ttls", phase2: "mschapv2", extra: "" },
+        { key: "ttls-eap-mschapv2",  label: "TTLS \u00b7 EAP-MSCHAP", eap: "ttls", phase2: "eap",      extra: "802-1x.phase2-eap mschapv2" },
+        { key: "peap-gtc",           label: "PEAP \u00b7 GTC",        eap: "peap", phase2: "gtc",      extra: "" }
+    ]
+
+    readonly property bool pendingIsEnterprise: {
+        let sec = pendingWifiSecurity.toLowerCase();
+        return sec.indexOf("802.1x") !== -1 || sec.indexOf("enterprise") !== -1 || sec.indexOf("wpa-eap") !== -1;
+    }
+
+    function shq(str) { return "'" + String(str).replace(/'/g, "'\\''") + "'"; }
 
     Process {
         id: savedNetworksFetcher
@@ -279,6 +296,33 @@ Item {
         } else {
             connectProcess.command = ["bash", "-c", window.scriptsDir + "/bluetooth_panel_logic.sh --connect '" + macOrSsid + "'"];
         }
+        connectProcess.running = true;
+    }
+
+    function connectEnterprise(id, ssid, identity, password) {
+        if (identity.trim() === "" || password.trim() === "") return;
+        let m = window.eapMethods[Math.max(0, Math.min(window.pendingEapIndex, window.eapMethods.length - 1))];
+
+        window.connectingId = id;
+        window.failedId = "";
+        let bt = window.busyTasks;
+        bt[id] = true;
+        window.busyTasks = Object.assign({}, bt);
+        busyTimeout.restart();
+
+        connectProcess.targetId = id;
+        connectProcess.targetSsid = ssid;
+
+        let q = window.shq;
+        let cmd = "nmcli connection delete " + q(ssid) + " 2>/dev/null; " +
+            "nmcli connection add type wifi con-name " + q(ssid) + " ssid " + q(ssid) +
+            " connection.autoconnect yes wifi-sec.key-mgmt wpa-eap" +
+            " 802-1x.eap " + m.eap + " 802-1x.phase2-auth " + m.phase2 +
+            (m.extra !== "" ? " " + m.extra : "") +
+            " 802-1x.identity " + q(identity) + " 802-1x.password " + q(password) +
+            " >/dev/null && nmcli connection up " + q(ssid);
+
+        connectProcess.command = ["bash", "-c", cmd];
         connectProcess.running = true;
     }
 
@@ -1323,28 +1367,94 @@ Item {
                                 scale: showPassword ? 1.0 : 0.8
                                 Behavior on scale { NumberAnimation { duration: 400; easing.type: Easing.OutBack; easing.overshoot: 1.5 } }
                                 Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutSine } }
-                                
+
+                                function cancel() {
+                                    window.pendingWifiId = ""; window.pendingWifiSsid = "";
+                                    window.pendingWifiSecurity = ""; window.pendingEapIndex = 0;
+                                    wifiIdentityField.text = ""; wifiPasswordField.text = "";
+                                    window.forceActiveFocus();
+                                }
+
+                                function submit() {
+                                    let pw = wifiPasswordField.text;
+                                    if (pw.trim() === "") return;
+                                    if (window.pendingIsEnterprise) {
+                                        if (wifiIdentityField.text.trim() === "") { wifiIdentityField.forceActiveFocus(); return; }
+                                        window.connectEnterprise(window.pendingWifiId, window.pendingWifiSsid, wifiIdentityField.text, pw);
+                                    } else {
+                                        window.connectDevice(window.activeMode, window.pendingWifiId, window.pendingWifiSsid, pw);
+                                    }
+                                    window.pendingWifiId = ""; window.pendingWifiSsid = "";
+                                    window.pendingWifiSecurity = "";
+                                    wifiIdentityField.text = ""; wifiPasswordField.text = "";
+                                    window.forceActiveFocus();
+                                }
+
                                 ColumnLayout {
                                     anchors.centerIn: parent
-                                    spacing: window.s(8)
-                                    
-                                    Text { Layout.alignment: Qt.AlignHCenter; font.family: "Iosevka Nerd Font"; font.pixelSize: window.s(32); color: window.crust; text: "󰤨" }
-                                    
-                                    Text { 
+                                    spacing: window.s(7)
+
+                                    Text {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        font.family: "Iosevka Nerd Font"
+                                        font.pixelSize: window.pendingIsEnterprise ? window.s(26) : window.s(32)
+                                        color: window.crust
+                                        text: window.pendingIsEnterprise ? "\uf084" : "\uf1eb"
+                                    }
+
+                                    Text {
                                         Layout.alignment: Qt.AlignHCenter; Layout.maximumWidth: pwdLayer.width - window.s(40)
                                         font.family: "JetBrains Mono"; font.weight: Font.Bold; font.pixelSize: window.s(13)
-                                        color: window.crust; text: window.pendingWifiSsid; elide: Text.ElideRight 
+                                        color: window.crust; text: window.pendingWifiSsid; elide: Text.ElideRight
                                     }
-                                    
+
                                     Rectangle {
                                         Layout.alignment: Qt.AlignHCenter
-                                        Layout.preferredWidth: pwdLayer.width - window.s(40); height: window.s(36)
-                                        radius: window.s(18)
+                                        Layout.preferredWidth: pwdLayer.width - window.s(40); height: window.s(32)
+                                        visible: window.pendingIsEnterprise
+                                        radius: window.s(16)
+                                        color: window.surface0
+                                        border.color: wifiIdentityField.activeFocus ? window.crust : "transparent"
+                                        border.width: 1
+                                        Behavior on border.color { ColorAnimation { duration: 200 } }
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.left: parent.left; anchors.leftMargin: window.s(15)
+                                            visible: wifiIdentityField.text.length === 0
+                                            font.family: "JetBrains Mono"; font.pixelSize: window.s(12); color: window.overlay0
+                                            text: "Identity / Username"
+                                        }
+
+                                        TextInput {
+                                            id: wifiIdentityField
+                                            anchors.fill: parent
+                                            anchors.leftMargin: window.s(15); anchors.rightMargin: window.s(15)
+                                            verticalAlignment: TextInput.AlignVCenter
+                                            font.family: "JetBrains Mono"; font.pixelSize: window.s(13); color: window.text
+                                            clip: true
+                                            onAccepted: wifiPasswordField.forceActiveFocus()
+                                            Keys.onEscapePressed: (event) => pwdLayer.cancel()
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        Layout.preferredWidth: pwdLayer.width - window.s(40); height: window.s(32)
+                                        radius: window.s(16)
                                         color: window.surface0
                                         border.color: wifiPasswordField.activeFocus ? window.crust : "transparent"
                                         border.width: 1
                                         Behavior on border.color { ColorAnimation { duration: 200 } }
-                                        
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.left: parent.left; anchors.leftMargin: window.s(15)
+                                            visible: wifiPasswordField.text.length === 0
+                                            font.family: "JetBrains Mono"; font.pixelSize: window.s(12); color: window.overlay0
+                                            text: "Password"
+                                        }
+
                                         TextInput {
                                             id: wifiPasswordField
                                             anchors.fill: parent
@@ -1352,20 +1462,48 @@ Item {
                                             verticalAlignment: TextInput.AlignVCenter
                                             font.family: "JetBrains Mono"; font.pixelSize: window.s(13); color: window.text
                                             echoMode: TextInput.Password; clip: true
-                                            onAccepted: {
-                                                if (text.trim() !== "") {
-                                                    window.connectDevice(window.activeMode, window.pendingWifiId, window.pendingWifiSsid, text);
-                                                    window.pendingWifiId = ""; window.pendingWifiSsid = ""; text = "";
-                                                    window.forceActiveFocus();
-                                                }
+                                            onAccepted: pwdLayer.submit()
+                                            Keys.onEscapePressed: (event) => pwdLayer.cancel()
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        Layout.preferredWidth: pwdLayer.width - window.s(40); height: window.s(26)
+                                        visible: window.pendingIsEnterprise
+                                        radius: window.s(13)
+                                        color: window.surface1
+                                        border.color: eapMethodMa.containsMouse ? window.crust : "transparent"
+                                        border.width: 1
+                                        Behavior on border.color { ColorAnimation { duration: 200 } }
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            font.family: "JetBrains Mono"; font.weight: Font.Medium
+                                            font.pixelSize: window.s(11); color: window.text
+                                            text: window.eapMethods[window.pendingEapIndex].label + "  \u25be"
+                                        }
+
+                                        MouseArea {
+                                            id: eapMethodMa
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                window.pendingEapIndex = (window.pendingEapIndex + 1) % window.eapMethods.length;
+                                                window.playSfx("switch.wav");
                                             }
-                                            Keys.onEscapePressed: (event) => { window.pendingWifiId = ""; window.pendingWifiSsid = ""; text = ""; window.forceActiveFocus(); }
                                         }
                                     }
                                 }
-                                
-                                Timer { id: deferFocusTimer; interval: 50; onTriggered: wifiPasswordField.forceActiveFocus() }
-                                onVisibleChanged: { if (visible) { wifiPasswordField.text = ""; deferFocusTimer.start(); } }
+
+                                Timer { id: deferFocusTimer; interval: 50; onTriggered: (window.pendingIsEnterprise && wifiIdentityField.text === "") ? wifiIdentityField.forceActiveFocus() : wifiPasswordField.forceActiveFocus() }
+                                onVisibleChanged: {
+                                    if (visible) {
+                                        wifiIdentityField.text = ""; wifiPasswordField.text = "";
+                                        deferFocusTimer.start();
+                                    }
+                                }
                             }
 
                             Item {
@@ -2052,6 +2190,8 @@ Item {
                                             if (window.activeMode === "wifi" && isSecure && !isSaved) {
                                                 window.pendingWifiSsid = ssid;
                                                 window.pendingWifiId = floatCard.itemId;
+                                                window.pendingWifiSecurity = security || "";
+                                                window.pendingEapIndex = 0;
                                             } else {
                                                 window.connectDevice(window.activeMode, floatCard.itemId, window.activeMode === "wifi" ? ssid : (window.activeMode === "eth" ? floatCard.itemId : mac), "");
                                             }

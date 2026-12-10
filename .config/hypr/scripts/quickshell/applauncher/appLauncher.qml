@@ -146,8 +146,8 @@ Item {
     }
 
     function launchApp(execStr) {
-        Quickshell.execDetached(["bash", "-c", execStr]);
-        Quickshell.execDetached(["bash", Quickshell.env("HOME") + "/.config/hypr/scripts/qs_manager.sh", "close"]);
+        let e = (execStr || "") + "";
+        Quickshell.execDetached(["bash", "-c", Quickshell.env("HOME") + "/.config/hypr/scripts/qs_manager.sh close >/dev/null 2>&1; sleep 0.38 && " + e + " >/dev/null 2>&1 & disown"]);
     }
 
     // --- AGGRESSIVE FOCUS MANAGEMENT ---

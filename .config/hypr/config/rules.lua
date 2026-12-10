@@ -39,3 +39,14 @@ hl.window_rule({
     no_shadow = true,
     no_initial_focus = true
 })
+
+-- ───────── FLOATING SCRATCHPAD TERMINAL (Super + Shift + Enter) ─────────
+hl.window_rule({
+    name = "kitty_scratchpad",
+    match = { class = "^(kitty-scratchpad)$" },
+    float = true,
+    center = true,
+    size = "1080 620",
+    workspace = "special:scratchpad",
+    animation = "slide"
+})
