@@ -44,6 +44,7 @@ hl.bind(mainMod .. " + TAB", hl.dsp.exec_cmd("~/.config/hypr/scripts/focus_next_
 
 -- ───────── Applications ─────────
 hl.bind(mainMod .. " + RETURN", hl.dsp.exec_cmd("kitty"))
+hl.bind(mainMod .. " + SHIFT + RETURN", hl.dsp.exec_cmd("~/.config/hypr/scripts/scratchpad.sh"))
 hl.bind(mainMod .. " + F", hl.dsp.exec_cmd("firefox"))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd("nautilus"))
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("hyprland-run"))
